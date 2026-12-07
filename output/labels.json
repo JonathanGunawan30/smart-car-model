@@ -1,0 +1,14 @@
+[
+  "BACKWARD",
+  "FORWARD",
+  "LEFT",
+  "LIGHT_OFF",
+  "LIGHT_ON",
+  "MODE_AVOID",
+  "MODE_FOLLOW",
+  "MODE_MANUAL",
+  "RIGHT",
+  "SPEED_SET",
+  "STOP",
+  "UNKNOWN"
+]
