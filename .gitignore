@@ -36,6 +36,7 @@ htmlcov/
 
 # TensorFlow & Training Artifacts (Opsional: hapus komentar jika ingin mengabaikan hasil generate)
 # dataset.csv
+dataset_bio.jsonl
 # output/
 *.h5
 *.keras
