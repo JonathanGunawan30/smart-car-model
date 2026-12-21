@@ -1,0 +1,86 @@
+{
+  "model_version": 2,
+  "model_release": "2.2",
+  "architecture": "Subword-Aware Additive-Mask Transformer-CNN BIO Sequence Tagger v2.2 (FP32)",
+  "max_seq_len": 48,
+  "max_subwords": 8,
+  "char_buckets": 2048,
+  "pad_id": 0,
+  "oov_id": 1,
+  "num_id": 2,
+  "token_threshold": 0.5,
+  "span_threshold": 0.6,
+  "vocab_size": 1632,
+  "num_bio_labels": 23,
+  "metrics": {
+    "token_accuracy": 0.99889,
+    "span_precision": 0.99658,
+    "span_recall": 0.99597,
+    "span_f1": 0.99627,
+    "exact_match": 0.99565,
+    "negative_fpr": 0.00122
+  },
+  "parity_fnv1a_samples": {
+    "<maj": 991,
+    "maju": [
+      1713,
+      282,
+      468,
+      1296,
+      991,
+      1929,
+      1125,
+      0
+    ],
+    "lampunya": [
+      1747,
+      576,
+      1921,
+      710,
+      141,
+      170,
+      248,
+      65
+    ],
+    "belok": [
+      1540,
+      690,
+      483,
+      1564,
+      392,
+      1621,
+      715,
+      1927
+    ],
+    "forward": [
+      484,
+      1205,
+      2043,
+      1350,
+      62,
+      415,
+      1727,
+      1213
+    ],
+    "headlights": [
+      86,
+      554,
+      1551,
+      1482,
+      1881,
+      1352,
+      1482,
+      1891
+    ],
+    "mundurin": [
+      1665,
+      1695,
+      924,
+      1012,
+      100,
+      1734,
+      304,
+      50
+    ]
+  }
+}
