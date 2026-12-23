@@ -1,7 +1,7 @@
 {
   "model_version": 2,
-  "model_release": "2.2",
-  "architecture": "Subword-Aware Additive-Mask Transformer-CNN BIO Sequence Tagger v2.2 (FP32)",
+  "model_release": "2.5",
+  "architecture": "Subword-Aware Additive-Mask Transformer-CNN BIO Sequence Tagger v2.5 (FP32)",
   "max_seq_len": 48,
   "max_subwords": 8,
   "char_buckets": 2048,
@@ -10,15 +10,15 @@
   "num_id": 2,
   "token_threshold": 0.5,
   "span_threshold": 0.6,
-  "vocab_size": 1632,
-  "num_bio_labels": 23,
+  "vocab_size": 1984,
+  "num_bio_labels": 31,
   "metrics": {
-    "token_accuracy": 0.99889,
-    "span_precision": 0.99658,
-    "span_recall": 0.99597,
-    "span_f1": 0.99627,
-    "exact_match": 0.99565,
-    "negative_fpr": 0.00122
+    "token_accuracy": 0.99832,
+    "span_precision": 0.99284,
+    "span_recall": 0.9943,
+    "span_f1": 0.99357,
+    "exact_match": 0.99356,
+    "negative_fpr": 0.00405
   },
   "parity_fnv1a_samples": {
     "<maj": 991,

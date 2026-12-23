@@ -1,4 +1,4 @@
-"""Train & export v2.2 pure FP32 Explicit Additive-Mask Transformer-CNN BIO Tagger."""
+"""Train & export v2.5 pure FP32 Explicit Additive-Mask Transformer-CNN BIO Tagger."""
 
 from __future__ import annotations
 
@@ -209,7 +209,7 @@ def build_model(vocab_size: int, num_labels: int) -> tf.keras.Model:
     x = tf.keras.layers.Multiply()([x, tok_mask_3d])
 
     out = tf.keras.layers.Dense(num_labels, activation="softmax", name="bio_probs")(x)
-    return tf.keras.Model(inputs=[word_in, sub_in], outputs=out, name="smartcar_bio_transformer_cnn_v2_2")
+    return tf.keras.Model(inputs=[word_in, sub_in], outputs=out, name="smartcar_bio_transformer_cnn_v2_5")
 
 
 def make_datasets(w_train, s_train, y_train, sw_train, w_val, s_val, y_val, sw_val, num_labels: int):
@@ -468,8 +468,8 @@ def main():
     sample_words = ["lampunya", "belok", "forward", "headlights", "mundurin"]
     model_config = {
         "model_version": 2,
-        "model_release": "2.2",
-        "architecture": "Subword-Aware Additive-Mask Transformer-CNN BIO Sequence Tagger v2.2 (FP32)",
+        "model_release": "2.5",
+        "architecture": "Subword-Aware Additive-Mask Transformer-CNN BIO Sequence Tagger v2.5 (FP32)",
         "max_seq_len": MAX_SEQ_LEN,
         "max_subwords": MAX_SUBWORDS,
         "char_buckets": CHAR_BUCKETS,
