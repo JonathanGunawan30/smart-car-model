@@ -1,4 +1,4 @@
-"""Expanded stress-test & Forced-OOV verification suite for v2.2 Transformer-CNN BIO Tagger."""
+"""Expanded stress-test & Forced-OOV verification suite for v2.5 Transformer-CNN BIO Tagger."""
 
 from __future__ import annotations
 
@@ -12,10 +12,12 @@ import tensorflow as tf
 
 from text_utils import (
     OOV_ID,
+    WINDOW_OVERLAP,
     decode_bio_spans,
     encode_tokens,
     extract_parameters,
     extract_subword_ids,
+    stitch_windowed_probs,
     tokenize_sequence,
 )
 
@@ -65,26 +67,33 @@ class SmartCarSequencePipeline:
 
         raw_tokens = [r for r, _ in pairs]
         model_tokens = [m for _, m in pairs]
-        w_ids, s_ids = encode_tokens(
-            model_tokens,
-            self.vocab,
-            self.max_seq_len,
-            self.max_subwords,
-            self.char_buckets,
-        )
 
-        w_np = np.array([w_ids], dtype=np.int32)
-        s_np = np.array([s_ids], dtype=np.int32)
+        def run_window(start: int, end: int):
+            w_ids, s_ids = encode_tokens(
+                model_tokens[start:end],
+                self.vocab,
+                self.max_seq_len,
+                self.max_subwords,
+                self.char_buckets,
+            )
+            w_np = np.array([w_ids], dtype=np.int32)
+            s_np = np.array([s_ids], dtype=np.int32)
+            self.interpreter.set_tensor(self.word_input_idx, w_np)
+            self.interpreter.set_tensor(self.subword_input_idx, s_np)
+            self.interpreter.invoke()
+            return self.interpreter.get_tensor(self.output_idx)[0]
 
         t0 = time.perf_counter()
-        self.interpreter.set_tensor(self.word_input_idx, w_np)
-        self.interpreter.set_tensor(self.subword_input_idx, s_np)
-        self.interpreter.invoke()
-        probs = self.interpreter.get_tensor(self.output_idx)[0]
+        probs = stitch_windowed_probs(
+            len(model_tokens),
+            run_window,
+            max_seq_len=self.max_seq_len,
+            overlap=WINDOW_OVERLAP,
+        )
         latency_ms = (time.perf_counter() - t0) * 1000.0
 
         spans = decode_bio_spans(
-            raw_tokens[: self.max_seq_len],
+            raw_tokens,
             probs,
             self.bio_labels,
             self.token_threshold,
@@ -124,6 +133,7 @@ TEST_CASES: list[tuple[str, list[str], str]] = [
     ("lampu depan matikan", ["LIGHT_OFF"], "light-off"),
     ("matikan lampunya", ["LIGHT_OFF"], "light-off"),
     ("matikan lampu", ["LIGHT_OFF"], "light-off"),
+    ("matikan lampu mobil", ["LIGHT_OFF"], "light-off"),
     ("lampu dimatikan", ["LIGHT_OFF"], "light-off"),
     ("nyalakan", ["LIGHT_ON"], "light-on"),
     ("nyalain", ["LIGHT_ON"], "light-on"),
@@ -137,6 +147,7 @@ TEST_CASES: list[tuple[str, list[str], str]] = [
 
     # --- STOP / Car off / Park ---
     ("matikan mobil", ["STOP"], "stop-alias"),
+    ("matikan mobilnya", ["STOP"], "stop-alias"),
     ("matikan mesin", ["STOP"], "stop-alias"),
     ("berhentikan mobil", ["STOP"], "stop-alias"),
     ("parkir", ["STOP"], "stop-alias"),
@@ -182,6 +193,7 @@ TEST_CASES: list[tuple[str, list[str], str]] = [
     # --- Special phrases & chains ---
     ("putar balik", ["RIGHT"], "special"),
     ("do a u turn", ["RIGHT"], "special"),
+    ("putar balik ke kiri", ["LEFT"], "special"),
     ("muter balik ke kiri", ["LEFT"], "special"),
     ("maju terus 2 meter", ["FORWARD"], "terus-disambig"),
     ("terus lurus 3 detik", ["FORWARD"], "terus-disambig"),
@@ -199,6 +211,56 @@ TEST_CASES: list[tuple[str, list[str], str]] = [
     ("aktifkan mode hindari rintangan ya mobil", ["MODE_AVOID"], "mode"),
     ("switch to follow mode", ["MODE_FOLLOW"], "mode"),
     ("matiin lampu terus balik ke mode manual", ["LIGHT_OFF", "MODE_MANUAL"], "mode"),
+    # --- Voice Auto Dim (AUTODIM_ON / AUTODIM_OFF) + Light isolation ---
+    ("auto dim", ["AUTODIM_ON"], "autodim-on"),
+    ("dim", ["AUTODIM_ON"], "autodim-on"),
+    ("mode auto dim", ["AUTODIM_ON"], "autodim-on"),
+    ("nyalakan auto dim", ["AUTODIM_ON"], "autodim-on"),
+    ("nyalain auto dim", ["AUTODIM_ON"], "autodim-on"),
+    ("hidupkan auto dim", ["AUTODIM_ON"], "autodim-on"),
+    ("aktifkan auto dim", ["AUTODIM_ON"], "autodim-on"),
+    ("nyalain dim", ["AUTODIM_ON"], "autodim-on"),
+    ("nyalakan lampu dim", ["AUTODIM_ON"], "autodim-on"),
+    ("nyalain lampu kedip", ["AUTODIM_ON"], "autodim-on"),
+    ("lampu kedip otomatis", ["AUTODIM_ON"], "autodim-on"),
+    ("kedap kedip", ["AUTODIM_ON"], "autodim-on"),
+    ("mode kedip", ["AUTODIM_ON"], "autodim-on"),
+    ("turn on auto dim", ["AUTODIM_ON"], "autodim-on"),
+    ("enable auto dim", ["AUTODIM_ON"], "autodim-on"),
+    ("activate auto dimmer", ["AUTODIM_ON"], "autodim-on"),
+    ("matikan auto dim", ["AUTODIM_OFF"], "autodim-off"),
+    ("matiin auto dim", ["AUTODIM_OFF"], "autodim-off"),
+    ("nonaktifkan auto dim", ["AUTODIM_OFF"], "autodim-off"),
+    ("matikan dim", ["AUTODIM_OFF"], "autodim-off"),
+    ("matiin dim", ["AUTODIM_OFF"], "autodim-off"),
+    ("matikan lampu dim", ["AUTODIM_OFF"], "autodim-off"),
+    ("matiin lampu kedip", ["AUTODIM_OFF"], "autodim-off"),
+    ("matikan kedip", ["AUTODIM_OFF"], "autodim-off"),
+    ("auto dim off", ["AUTODIM_OFF"], "autodim-off"),
+    ("stop kedip", ["AUTODIM_OFF"], "autodim-off"),
+    ("turn off auto dim", ["AUTODIM_OFF"], "autodim-off"),
+    ("disable auto dim", ["AUTODIM_OFF"], "autodim-off"),
+    ("nyalakan lampu lalu aktifkan auto dim", ["LIGHT_ON", "AUTODIM_ON"], "autodim-combo"),
+    ("matikan lampu nyalakan auto dim", ["LIGHT_OFF", "AUTODIM_ON"], "autodim-combo"),
+    ("matikan auto dim lalu matikan lampu", ["AUTODIM_OFF", "LIGHT_OFF"], "autodim-combo"),
+    ("aktifkan auto dim maju 1 meter mode patroli", ["AUTODIM_ON", "FORWARD", "MODE_PATROL"], "autodim-combo"),
+    ("jangan nyalakan auto dim", [], "negation"),
+    ("don't enable auto dim", [], "negation"),
+    ("mode spin", ["MODE_SPIN"], "mode-spin"),
+    ("aktifkan mode spinning", ["MODE_SPIN"], "mode-spin"),
+    ("mode berputar", ["MODE_SPIN"], "mode-spin"),
+    ("spin mode", ["MODE_SPIN"], "mode-spin"),
+    ("switch to spinning mode", ["MODE_SPIN"], "mode-spin"),
+    ("mode patroli", ["MODE_PATROL"], "mode-patrol"),
+    ("aktifkan mode patroli", ["MODE_PATROL"], "mode-patrol"),
+    ("patroli", ["MODE_PATROL"], "mode-patrol"),
+    ("mode ronda", ["MODE_PATROL"], "mode-patrol"),
+    ("patrol mode", ["MODE_PATROL"], "mode-patrol"),
+    ("switch to patrol mode", ["MODE_PATROL"], "mode-patrol"),
+    ("nyalakan lampu lalu mode patroli", ["LIGHT_ON", "MODE_PATROL"], "mode-combo"),
+    ("matiin lampu pindah ke mode spin", ["LIGHT_OFF", "MODE_SPIN"], "mode-combo"),
+    ("jangan mode patroli", [], "negation"),
+    ("don't enable spin mode", [], "negation"),
     ("kecepatan 50 persen lalu maju 20 cm", ["SPEED_SET", "FORWARD"], "speed"),
     ("set speed to two hundred", ["SPEED_SET"], "speed"),
 
@@ -228,6 +290,11 @@ TEST_CASES: list[tuple[str, list[str], str]] = [
     ("nyalain lampu maju 1 meter diam 1 detik belok kiri maju 1 meter diam 1 detik mundur 1 meter belok kanan mundur 1 meter matiin lampu",
      ["LIGHT_ON", "FORWARD", "STOP", "LEFT", "FORWARD", "STOP", "BACKWARD", "RIGHT", "BACKWARD", "LIGHT_OFF"], "chain-10"),
     ("maju 1 meter jangan 1 detik mundur 1 meter", ["FORWARD", "BACKWARD"], "neg-orphan"),
+    ("maju 1 meter jangan diam 1 detik mundur 1 meter", ["FORWARD", "BACKWARD"], "neg-orphan"),
+    ("maju 1 meter diam 1 detik belok kiri maju 1 meter diam 1 detik mundur 1 meter belok kanan mundur 1 meter maju 1 meter diam 1 detik belok kiri maju 1 meter diam 1 detik mundur 1 meter belok kanan maju 1 meter diam 1 detik mundur 1 meter",
+     ["FORWARD", "STOP", "LEFT", "FORWARD", "STOP", "BACKWARD", "RIGHT", "BACKWARD",
+      "FORWARD", "STOP", "LEFT", "FORWARD", "STOP", "BACKWARD", "RIGHT", "FORWARD", "STOP", "BACKWARD"],
+     "window-50tok"),
 
     # --- Negations & Corrective Commands ---
     ("jangan maju", [], "negation"),
@@ -268,6 +335,32 @@ TEST_CASES: list[tuple[str, list[str], str]] = [
     ("50 cm", [], "orphan-neg"),
     ("5 detik lagi hujan", [], "orphan-neg"),
     ("jam 1 detik", [], "orphan-neg"),
+    # --- Anti-Hallucination Unsupported Actions & Confusers (MUST return []) ---
+    ("kayang", [], "hallu-guard"),
+    ("tolong kayang dong", [], "hallu-guard"),
+    ("mode kayang", [], "hallu-guard"),
+    ("salto", [], "hallu-guard"),
+    ("terbang", [], "hallu-guard"),
+    ("lompat", [], "hallu-guard"),
+    ("koprol", [], "hallu-guard"),
+    ("push up", [], "hallu-guard"),
+    ("sit up", [], "hallu-guard"),
+    ("mode joget", [], "hallu-guard"),
+    ("mode turbo", [], "hallu-guard"),
+    ("mode terbang", [], "hallu-guard"),
+    ("nyalakan klakson", [], "hallu-guard"),
+    ("matikan klakson", [], "hallu-guard"),
+    ("nyalakan wiper", [], "hallu-guard"),
+    ("buka kap mesin", [], "hallu-guard"),
+    ("dimas pergi", [], "hallu-guard"),
+    ("dimana kamu", [], "hallu-guard"),
+    ("dimsum enak", [], "hallu-guard"),
+    ("dimakan kucing", [], "hallu-guard"),
+    ("do a backflip", [], "hallu-guard"),
+    ("fly away", [], "hallu-guard"),
+    ("honk the horn", [], "hallu-guard"),
+    ("drift", [], "hallu-guard"),
+    ("wheelie", [], "hallu-guard"),
 ]
 
 FORCED_OOV_CASES: list[tuple[str, str]] = [
@@ -332,11 +425,70 @@ def main():
     step5_ok = len(slip_preds) == 8 and slip_preds[4]["intent"] == "STOP" and slip_preds[4]["action"] == {"cmd": "stop", "dur": 1000}
     no_dur_null_bwd = all(not (p["action"].get("cmd") == "backward" and "dur" not in p["action"]) for p in slip_preds)
     print(f"[{'PASS' if step5_ok and no_dur_null_bwd else 'FAIL'}] Exact 'di yang 1 detik' check -> step5={slip_preds[4] if len(slip_preds) >= 5 else None}, no_bwd_dur_null={no_dur_null_bwd}")
+
+    edge_checks = [
+        ("matikan mobil", ["STOP"]),
+        ("muter balik ke kiri", ["LEFT"]),
+        ("maju 1 meter jangan 1 detik mundur 1 meter", ["FORWARD", "BACKWARD"]),
+        ("putar balik", ["RIGHT"]),
+        ("nyalakan lampu", ["LIGHT_ON"]),
+        ("matikan lampu", ["LIGHT_OFF"]),
+    ]
+    edge_ok = True
+    for txt, exp in edge_checks:
+        got = [p["intent"] for p in pipe.predict(txt)[0]]
+        ok = got == exp
+        edge_ok = edge_ok and ok
+        print(f"[{'PASS' if ok else 'FAIL'}] Edge-case check \"{txt}\" -> got={got} expected={exp}")
+
+    spin_preds, _ = pipe.predict("mode spin")
+    patrol_preds, _ = pipe.predict("mode patroli")
+    modes_ok = (
+        len(spin_preds) == 1
+        and spin_preds[0]["intent"] == "MODE_SPIN"
+        and spin_preds[0]["action"] == {"cmd": "mode", "val": 3}
+        and len(patrol_preds) == 1
+        and patrol_preds[0]["intent"] == "MODE_PATROL"
+        and patrol_preds[0]["action"] == {"cmd": "mode", "val": 4}
+    )
+    print(f"[{'PASS' if modes_ok else 'FAIL'}] New mode action check -> spin={spin_preds}, patrol={patrol_preds}")
+
+    autodim_on_preds, _ = pipe.predict("nyalakan auto dim")
+    autodim_off_preds, _ = pipe.predict("matikan auto dim")
+    light_on_preds, _ = pipe.predict("nyalakan lampu")
+    light_off_preds, _ = pipe.predict("matikan lampu")
+    diam_preds, _ = pipe.predict("diam")
+    diam_dur_preds, _ = pipe.predict("diam 1 detik")
+    autodim_disambig_ok = (
+        len(autodim_on_preds) == 1 and autodim_on_preds[0]["intent"] == "AUTODIM_ON"
+        and autodim_on_preds[0]["action"] == {"cmd": "autodim", "state": 1}
+        and len(autodim_off_preds) == 1 and autodim_off_preds[0]["intent"] == "AUTODIM_OFF"
+        and autodim_off_preds[0]["action"] == {"cmd": "autodim", "state": 0}
+        and len(light_on_preds) == 1 and light_on_preds[0]["intent"] == "LIGHT_ON"
+        and light_on_preds[0]["action"] == {"cmd": "light", "state": 1}
+        and len(light_off_preds) == 1 and light_off_preds[0]["intent"] == "LIGHT_OFF"
+        and light_off_preds[0]["action"] == {"cmd": "light", "state": 0}
+        and len(diam_preds) == 1 and diam_preds[0]["intent"] == "STOP"
+        and len(diam_dur_preds) == 1 and diam_dur_preds[0]["intent"] == "STOP"
+    )
+    print(f"[{'PASS' if autodim_disambig_ok else 'FAIL'}] AutoDim/Light/Stop disambiguation -> on={autodim_on_preds}, off={autodim_off_preds}, light_on={light_on_preds}, diam={diam_preds}")
+
+    long_text = (
+        "maju 1 meter diam 1 detik belok kiri maju 1 meter diam 1 detik mundur 1 meter belok kanan mundur 1 meter "
+        "maju 1 meter diam 1 detik belok kiri maju 1 meter diam 1 detik mundur 1 meter belok kanan maju 1 meter diam 1 detik mundur 1 meter"
+    )
+    long_preds, _ = pipe.predict(long_text)
+    long_ok = (
+        len(long_preds) == 18
+        and long_preds[15]["action"] == {"cmd": "forward", "dur": 2250}
+        and long_preds[17]["action"] == {"cmd": "backward", "dur": 2250}
+    )
+    print(f"[{'PASS' if long_ok else 'FAIL'}] Windowed >48-token check -> count={len(long_preds)}, step16={long_preds[15] if len(long_preds) >= 16 else None}, step18={long_preds[17] if len(long_preds) >= 18 else None}")
     print("=" * 78)
     print(f"Passed: {passed}/{total} ({rate:.1f}%) | Negative false positives: {neg_failures}/{neg_total} | OOV fails: {oov_failures}/{len(FORCED_OOV_CASES)}")
     print(f"Latency: avg={avg_lat:.2f}ms, max={max_lat:.2f}ms | Size={pipe.model_size_kb:.1f} KB")
 
-    if rate < 96.0 or neg_failures > 0 or oov_failures > 0 or not (step5_ok and no_dur_null_bwd):
+    if rate < 97.0 or neg_failures > 0 or oov_failures > 0 or not (step5_ok and no_dur_null_bwd and edge_ok and modes_ok and autodim_disambig_ok and long_ok):
         sys.exit(1)
 
 
