@@ -1,4 +1,4 @@
-"""Generate ~46k bilingual BIO-tagged command sequences (v2.2: ID + EN + Slang + Long Chains + Orphan Guard)."""
+"""Generate ~60k bilingual BIO-tagged command sequences (v2.5: 15 intents incl. AUTODIM + Anti-Hallucination)."""
 
 from __future__ import annotations
 
@@ -105,6 +105,10 @@ SHORT_CORE_VERBS: dict[str, list[str]] = {
     "MODE_MANUAL": ["mode manual"],
     "MODE_AVOID": ["mode avoid"],
     "MODE_FOLLOW": ["mode follow"],
+    "MODE_SPIN": ["mode spin", "mode spinning", "mode berputar"],
+    "MODE_PATROL": ["mode patroli", "patroli", "mode ronda", "patrol mode"],
+    "AUTODIM_ON": ["auto dim", "autodim", "mode auto dim", "nyalakan auto dim", "nyalain auto dim", "aktifkan auto dim", "lampu kedip", "kedap kedip"],
+    "AUTODIM_OFF": ["matikan auto dim", "matiin auto dim", "nonaktifkan auto dim", "auto dim off", "matikan kedip", "matiin dim"],
 }
 
 
@@ -146,6 +150,8 @@ def build_phrase_banks() -> dict[str, list[str]]:
         "putar ke kiri", "belok ke kiri", "belo kiri", "belok sebelah kiri",
         "belok ke sebelah kiri", "muter kiri", "belok kiri dikit", "belok kiri sedikit",
         "geser kiri", "belok kiri aja", "putar balik kiri", "muter balik kiri",
+        "putar balik ke kiri", "muter balik ke kiri", "puter balik ke kiri",
+        "balik arah ke kiri", "putar balik sebelah kiri",
         "balik kiri", "turn kiri", "go kiri", "belok left",
     ]
     left_en = [
@@ -162,6 +168,8 @@ def build_phrase_banks() -> dict[str, list[str]]:
         "belok ke sebelah kanan", "muter kanan", "belok kanan dikit", "belok kanan sedikit",
         "geser kanan", "belok kanan aja", "putar balik", "puter balik", "muter balik",
         "balik arah", "putar balik kanan", "balik kanan", "turn kanan", "go kanan", "belok right",
+        "putar balik ke kanan", "muter balik ke kanan", "puter balik ke kanan",
+        "balik arah ke kanan", "putar balik sebelah kanan",
     ]
     right_en = [
         "right", "turn right", "go right", "steer right", "rotate right", "veer right",
@@ -180,6 +188,7 @@ def build_phrase_banks() -> dict[str, list[str]]:
         "diem aja", "stop dulu", "rem total", "berhentikan", "berhentikan mobil",
         "hentikan", "hentikan mobil", "parkir", "stop mobil",
         "matikan mobil", "matikan mesin", "matikan motor", "matikan mobilnya", "matikan semua",
+        "matiin mobil", "matiin mesin", "matiin motor",
     ]
     stop_en = [
         "stop", "halt", "brake", "freeze", "wait", "hold", "hold position",
@@ -281,6 +290,93 @@ def build_phrase_banks() -> dict[str, list[str]]:
         "chase object mode", "auto follow",
     ]
 
+    mode_spin_id = [
+        "mode spin", "mode spinning", "aktifkan mode spin", "aktifkan mode spinning",
+        "pindah ke mode spin", "mode berputar", "berputar terus", "spin terus",
+        "ganti ke spin", "ganti mode spin", "modenya spin", "pindah spin",
+        "set mode spin", "masuk mode spin", "ubah ke mode spin", "aktifkan spinning",
+        "modenya spinning", "pindah ke spinning", "mode muter terus",
+    ]
+    mode_spin_en = [
+        "spin mode", "spinning mode", "switch to spin mode", "switch to spinning mode",
+        "enable spin mode", "enable spinning mode", "activate spin mode",
+        "activate spinning mode", "set spin mode", "turn on spin mode",
+        "go spin mode", "keep spinning", "start spinning",
+    ]
+
+    mode_patrol_id = [
+        "mode patroli", "patroli", "aktifkan mode patroli", "pindah ke mode patroli",
+        "ganti mode patroli", "ganti ke patroli", "mode ronda", "mulai patroli",
+        "keliling", "mode keliling", "modenya patroli", "pindah patroli",
+        "set mode patroli", "masuk mode patroli", "ubah ke mode patroli",
+        "patroli keliling", "mode jaga", "ronda keliling", "auto patroli",
+    ]
+    mode_patrol_en = [
+        "patrol mode", "switch to patrol mode", "enable patrol mode", "activate patrol mode",
+        "set patrol mode", "start patrol", "patrol around", "turn on patrol mode",
+        "auto patrol", "go patrol mode", "start patrolling",
+    ]
+
+    autodim_targets = (
+        "auto dim", "autodim", "dim", "dimmer", "dimer",
+        "lampu dim", "lampu dimmer", "dim otomatis", "auto dimmer",
+        "kedip", "kedap kedip", "lampu kedip", "lampu kedap kedip",
+        "kedip otomatis", "lampu kedip otomatis",
+        "mode auto dim", "mode dim", "mode kedip", "lampu hazard",
+    )
+    autodim_on_verbs = (
+        "nyalakan", "nyalain", "hidupkan", "hidupin", "idupin",
+        "aktifkan", "aktifin", "pakai", "pake", "gunakan",
+        "mulai", "jalankan", "set", "setel", "pasang",
+        "ganti ke", "pindah ke", "masuk", "buka", "kasih",
+    )
+    autodim_off_verbs = (
+        "matikan", "matiin", "nonaktifkan", "nonaktifin", "padamkan",
+        "hentikan", "berhentikan", "tutup", "cabut", "lepas",
+        "hilangkan", "hapus", "pateni", "batalin", "batalkan",
+    )
+    autodim_on_id = [
+        "auto dim", "autodim", "dim", "dimmer",
+        "mode auto dim", "mode autodim", "mode dim", "mode dimmer",
+        "mode kedip", "mode kedap kedip", "mode lampu kedip", "mode kedip otomatis",
+        "auto dim on", "autodim on", "dim on", "dimmer on", "kedip on",
+        "lampu dim on", "lampu kedip on", "lampu dim nyala", "lampu kedip nyala",
+        "auto dim nyala", "auto dim aktif", "dim aktif", "kedip otomatis aktif", "kedap kedip",
+        *[f"{v} {t}" for v in autodim_on_verbs for t in autodim_targets],
+        "auto dim nyalakan", "auto dim nyalain", "auto dim aktifkan", "auto dim hidupkan",
+        "auto dimnya nyalain", "auto dimnya aktifkan", "auto dimnya hidupin",
+        "lampu dimnya nyalain", "lampu kedipnya nyalain", "kedipnya nyalain",
+        "dimnya nyalain", "dimnya aktifkan", "auto dim dinyalakan", "auto dim diaktifkan",
+    ]
+    autodim_targets_en = (
+        "auto dim", "autodim", "dim", "dimmer", "auto dimmer",
+        "dim mode", "auto dim mode", "blink", "auto blink", "blinking",
+        "blinking lights", "flashing lights", "proximity blink",
+        "dim light", "dim lights", "lampu dim", "kedip",
+    )
+    autodim_on_en = [
+        "auto dim mode", "dimmer mode", "auto blink mode", "blink mode",
+        "auto dim on", "auto dimmer on",
+        *[f"{v} {t}" for v in ("turn on", "switch on", "enable", "activate", "start", "set", "use", "power on", "engage") for t in autodim_targets_en],
+        "nyalain auto dim", "hidupin auto dimmer", "turn on lampu kedip", "enable auto dim please",
+    ]
+    autodim_off_id = [
+        "auto dim off", "autodim off", "dim off", "dimmer off", "kedip off",
+        "lampu dim off", "lampu kedip off", "auto dim mati", "auto dim nonaktif",
+        "dim mati", "lampu kedip mati", "kedip berhenti",
+        "stop kedip", "stop auto dim", "stop dim", "berhenti kedip", "berhenti auto dim",
+        *[f"{v} {t}" for v in autodim_off_verbs for t in autodim_targets],
+        "auto dim matikan", "auto dim matiin", "auto dim nonaktifkan",
+        "auto dim dimatikan", "auto dim dinonaktifkan", "auto dimnya matiin",
+        "auto dimnya matikan", "auto dimnya nonaktifkan", "lampu dimnya matiin",
+        "lampu kedipnya matiin", "kedipnya matiin", "dimnya matiin", "dimnya matikan",
+    ]
+    autodim_off_en = [
+        "auto dim off", "auto dimmer off", "blink off",
+        *[f"{v} {t}" for v in ("turn off", "switch off", "disable", "deactivate", "stop", "kill", "cancel", "end") for t in autodim_targets_en],
+        "matiin auto dimmer", "turn off lampu kedip", "disable auto dim please",
+    ]
+
     speed_base_id = [
         "pelan", "lebih pelan", "pelan dikit", "pelan banget", "kecepatan pelan",
         "pelan pelan", "pelan aja", "kurangi kecepatan", "kurangin kecepatan",
@@ -379,9 +475,13 @@ def build_phrase_banks() -> dict[str, list[str]]:
         ],
         "LIGHT_ON": [*light_on_id, *light_on_en],
         "LIGHT_OFF": [*light_off_id, *light_off_en],
+        "AUTODIM_ON": [*autodim_on_id, *autodim_on_en],
+        "AUTODIM_OFF": [*autodim_off_id, *autodim_off_en],
         "MODE_MANUAL": [*mode_manual_id, *mode_manual_en],
         "MODE_AVOID": [*mode_avoid_id, *mode_avoid_en],
         "MODE_FOLLOW": [*mode_follow_id, *mode_follow_en],
+        "MODE_SPIN": [*mode_spin_id, *mode_spin_en],
+        "MODE_PATROL": [*mode_patrol_id, *mode_patrol_en],
         "SPEED_SET": [
             *speed_base_id, *speed_base_en,
             *[f"{v} {s}" for v in (
@@ -452,6 +552,22 @@ HARD_NEGATIVES: list[str] = [
     "detik", "1 detik", "2 detik", "meter", "1 meter", "cm", "50 cm",
     "derajat", "90 derajat", "menit", "1 menit", "5 detik lagi hujan",
     "sekitar 1 detik", "jam 1 detik", "yang 1 detik",
+    # Unsupported acrobatics / physical / vehicle actions (anti-hallucination!)
+    "kayang", "salto", "salto ke depan", "terbang", "terbang tinggi", "mobil terbang",
+    "lompat", "loncat", "koprol", "guling", "guling guling", "push up", "sit up", "pull up",
+    "stand up", "wake up", "pick up", "clean up", "give up", "shut up", "warm up",
+    "handstand", "backflip", "do a backflip", "fly away", "jump high",
+    "berenang", "menyelam", "menari", "joget", "berdansa", "nyanyi", "bernyanyi",
+    "klakson", "bunyikan klakson", "honk the horn", "drift", "ngepot", "wheelie", "standing",
+    "tembak", "roket", "laser", "buka bagasi", "buka kap mesin", "tutup kap mesin",
+    "nyalakan klakson", "matikan klakson", "nyalakan wiper", "matikan wiper",
+    "nyalakan radio", "matikan radio", "mode joget", "mode kayang", "mode terbang",
+    "mode turbo", "mode salto", "mode tidur",
+    # "dim*" & "pergi" false-trigger confusers
+    "dimana", "di mana", "dimana kamu", "dimana mobilnya", "dimsum", "dimsum enak",
+    "dimas", "dimas pergi", "dia pergi", "aku pergi", "pergi tidur", "pergi main",
+    "pergi kerja", "pergi jauh", "dimakan", "dimakan kucing", "diminum", "diminta",
+    "dimulai", "dimensi", "dimiliki", "dimarahin", "dimasukin", "dimasak",
 ]
 
 # ~260 everyday Indonesian & English non-command words for open-vocab O robustness
@@ -503,11 +619,19 @@ NEGATION_BASE: dict[str, list[str]] = {
     "RIGHT": ["belok kanan", "ke kanan", "putar kanan", "putar balik", "turn right", "go right", "right", "u turn"],
     "LIGHT_ON": ["nyalakan lampu", "nyalain lampu", "hidupkan lampu", "nyalakan", "turn on lights", "turn on the light", "lights on"],
     "LIGHT_OFF": ["matikan lampu", "matiin lampu", "matikan", "turn off lights", "turn off the light", "lights off"],
+    "AUTODIM_ON": ["nyalakan auto dim", "nyalain auto dim", "aktifkan auto dim", "mode auto dim", "auto dim", "lampu kedip", "turn on auto dim", "enable auto dim"],
+    "AUTODIM_OFF": ["matikan auto dim", "matiin auto dim", "nonaktifkan auto dim", "turn off auto dim", "disable auto dim"],
     "SPEED_SET": ["ngebut", "gas pol", "tambah kecepatan", "go fast", "speed up"],
     "MODE_AVOID": ["mode avoid", "hindari rintangan", "enable avoid mode"],
     "MODE_FOLLOW": ["mode follow", "ikuti objek", "enable follow mode"],
+    "MODE_SPIN": ["mode spin", "mode spinning", "mode berputar", "enable spin mode", "spin mode"],
+    "MODE_PATROL": ["mode patroli", "patroli", "mode ronda", "enable patrol mode", "patrol mode"],
     "MODE_MANUAL": ["mode manual", "switch to manual"],
-    "STOP": ["berhenti", "diam", "wait", "pause"],
+    "STOP": [
+        "berhenti", "diam", "wait", "pause",
+        "diam 1 detik", "diam 2 detik", "berhenti 1 detik",
+        "1 detik", "2 detik", "3 detik", "wait 1 second", "wait 2 seconds",
+    ],
 }
 
 CONSONANTS = "bcdfghjklmnpqrstvwxyz"
@@ -600,7 +724,7 @@ def _pick_distinct_intents(rng: random.Random, k: int, allow_repeat_prob: float 
     return rng.sample(INTENTS, k)
 
 
-def generate_dataset(output_path: str = "dataset_bio.jsonl", target_total: int = 46_000, seed: int = 42):
+def generate_dataset(output_path: str = "dataset_bio.jsonl", target_total: int = 60_000, seed: int = 42):
     rng = random.Random(seed)
     random.seed(seed)
     banks = build_phrase_banks()
@@ -621,12 +745,12 @@ def generate_dataset(output_path: str = "dataset_bio.jsonl", target_total: int =
         "meter", "1 meter", "2 meter", "50 cm", "cm", "derajat", "90 derajat",
     ]
 
-    n_single = 10_400
-    n_two_zero_conn = 8_000
-    n_chain_3_5 = 8_800
-    n_chain_6_10 = 4_000
-    n_orphan_unit_guard = 2_000
-    n_negation = 4_000
+    n_single = 14_200
+    n_two_zero_conn = 10_200
+    n_chain_3_5 = 9_600
+    n_chain_6_10 = 4_200
+    n_orphan_unit_guard = 2_800
+    n_negation = 5_000
     n_hard_neg = target_total - (
         n_single + n_two_zero_conn + n_chain_3_5 + n_chain_6_10 + n_orphan_unit_guard + n_negation
     )
@@ -669,6 +793,79 @@ def generate_dataset(output_path: str = "dataset_bio.jsonl", target_total: int =
                 append_segment(raw, model, tags, particle, "O")
                 try_add(raw, model, tags, "single", allow_dup=True)
 
+    # 1a-bis. Explicit disambiguation oversampling for commonly confused multi-word phrases
+    disambig_phrases: dict[str, list[str]] = {
+        "STOP": [
+            "matikan mobil", "matikan mesin", "matikan motor", "matikan mobilnya",
+            "matikan semua", "matiin mobil", "matiin mesin", "matiin motor",
+            "diam", "diem", "diam 1 detik", "diam 2 detik",
+        ],
+        "LEFT": [
+            "muter balik ke kiri", "putar balik ke kiri", "puter balik ke kiri",
+            "balik arah ke kiri", "muter balik kiri", "putar balik kiri",
+        ],
+        "RIGHT": [
+            "muter balik ke kanan", "putar balik ke kanan", "puter balik ke kanan",
+            "balik arah ke kanan",
+        ],
+        "LIGHT_ON": [
+            "nyalakan lampu", "nyalain lampu", "hidupkan lampu", "hidupin lampu",
+            "nyalakan", "nyalain", "nyalakan lampu depan", "nyalakan lampu mobil",
+            "lampu nyala", "lampu on", "turn on lights", "turn on light", "lights on",
+        ],
+        "LIGHT_OFF": [
+            "matikan lampu", "matiin lampu", "padamkan lampu", "matikan", "matiin",
+            "matikan lampu depan", "matikan lampu mobil", "matiin lampu mobil",
+            "lampu mati", "lampu off", "turn off lights", "turn off light", "lights off",
+        ],
+        "AUTODIM_ON": [
+            "auto dim", "autodim", "dim", "mode auto dim",
+            "nyalakan auto dim", "nyalain auto dim", "hidupkan auto dim", "aktifkan auto dim",
+            "nyalain dim", "nyalakan dim", "nyalakan lampu dim", "nyalain lampu kedip",
+            "lampu kedip otomatis", "kedap kedip", "mode kedip",
+            "enable auto dim", "turn on auto dim",
+        ],
+        "AUTODIM_OFF": [
+            "matikan auto dim", "matiin auto dim", "nonaktifkan auto dim",
+            "matikan dim", "matiin dim", "matikan lampu dim", "matiin lampu kedip",
+            "matikan kedip", "auto dim off", "stop kedip",
+            "disable auto dim", "turn off auto dim",
+        ],
+        "FORWARD": [
+            "pergi ke depan", "jalan ke depan",
+        ],
+        "MODE_SPIN": [
+            "mode spin", "mode spinning", "mode berputar", "spin mode", "spinning mode",
+        ],
+        "MODE_PATROL": [
+            "mode patroli", "mode ronda", "patroli", "patrol mode",
+        ],
+    }
+    for intent, phrases in disambig_phrases.items():
+        for phrase in phrases:
+            r, m, t = make_span(phrase, intent)
+            try_add(r, m, t, "single", allow_dup=True)
+            for _ in range(15):
+                raw, model, tags = [], [], []
+                if rng.random() < 0.65:
+                    append_segment(raw, model, tags, rng.choice(PREFIXES_O), "O")
+                append_segment(raw, model, tags, phrase, intent)
+                if rng.random() < 0.65:
+                    suf_pool = SHORT_PARTICLES_O if rng.random() < 0.50 else SUFFIXES_O
+                    append_segment(raw, model, tags, rng.choice(suf_pool), "O")
+                try_add(raw, model, tags, "single", allow_dup=True)
+            for _ in range(6):
+                raw, model, tags = [], [], []
+                other_intent = rng.choice([i for i in nav_chain_intents if i != intent])
+                other_phrase = rng.choice(compact_banks[other_intent] or banks[other_intent])
+                if rng.random() < 0.50:
+                    append_segment(raw, model, tags, phrase, intent)
+                    append_segment(raw, model, tags, other_phrase, other_intent)
+                else:
+                    append_segment(raw, model, tags, other_phrase, other_intent)
+                    append_segment(raw, model, tags, phrase, intent)
+                try_add(raw, model, tags, "two_zero_conn", allow_dup=True)
+
     # 1b. Balanced general single-action ID / EN / Slang / Code-Switch
     per_intent_target = max(1, n_single // len(INTENTS))
     current_per_intent = dict(span_counts)
@@ -696,6 +893,14 @@ def generate_dataset(output_path: str = "dataset_bio.jsonl", target_total: int =
         ("FORWARD", "FORWARD"), ("STOP", "MODE_AVOID"), ("LIGHT_OFF", "MODE_MANUAL"),
         ("LIGHT_OFF", "LIGHT_ON"), ("LIGHT_ON", "LIGHT_OFF"),
         ("FORWARD", "LIGHT_OFF"), ("LEFT", "LIGHT_OFF"), ("RIGHT", "LIGHT_OFF"),
+        ("LIGHT_ON", "MODE_PATROL"), ("LIGHT_OFF", "MODE_SPIN"),
+        ("STOP", "MODE_SPIN"), ("STOP", "MODE_PATROL"),
+        ("LIGHT_ON", "MODE_SPIN"), ("LIGHT_OFF", "MODE_PATROL"),
+        ("LIGHT_ON", "AUTODIM_ON"), ("LIGHT_OFF", "AUTODIM_ON"),
+        ("LIGHT_ON", "AUTODIM_OFF"), ("AUTODIM_ON", "LIGHT_OFF"),
+        ("AUTODIM_OFF", "LIGHT_OFF"), ("AUTODIM_ON", "FORWARD"),
+        ("AUTODIM_ON", "MODE_PATROL"), ("AUTODIM_ON", "MODE_SPIN"),
+        ("FORWARD", "AUTODIM_ON"), ("STOP", "AUTODIM_OFF"),
     ]
     move_speed_phrases = [
         ("maju pelan", "FORWARD", "pelan", "SPEED_SET"),
@@ -774,13 +979,21 @@ def generate_dataset(output_path: str = "dataset_bio.jsonl", target_total: int =
         raw, model, tags = maybe_augment_typo(raw, model, tags, rng, prob=0.14)
         try_add(raw, model, tags, "chain_6_10")
 
-    # 3c. Orphan unit/duration tokens tagged O near action verbs (anti-bleed guardrail)
+    # 3c. Orphan unit/duration tokens & negated durations tagged O near action verbs (anti-bleed guardrail)
+    negated_duration_phrases_o = [
+        "jangan 1 detik", "jangan 2 detik", "jangan 3 detik",
+        "jangan diam 1 detik", "jangan diam 2 detik", "jangan berhenti 1 detik",
+        "gak usah 1 detik", "gak usah diam 2 detik", "tidak usah 1 detik",
+        "bukan 1 detik", "jangan tunggu 2 detik",
+        "don't wait 2 seconds", "do not stop 1 second",
+    ]
     attempts = 0
     unit_action_pool = ["BACKWARD", "FORWARD", "LEFT", "RIGHT"]
     while category_counts["orphan_unit_guard"] < n_orphan_unit_guard and attempts < n_orphan_unit_guard * 10:
         attempts += 1
         raw, model, tags = [], [], []
-        if rng.random() < 0.35:
+        roll = rng.random()
+        if roll < 0.25:
             # Pattern A: start-of-sentence optional filler + orphan unit (O) before 1-3 actions
             if rng.random() < 0.50:
                 append_segment(raw, model, tags, rng.choice(orphan_fillers_o), "O")
@@ -792,7 +1005,7 @@ def generate_dataset(output_path: str = "dataset_bio.jsonl", target_total: int =
                 else:
                     intent = rng.choice(nav_chain_intents)
                 append_segment(raw, model, tags, rng.choice(compact_banks[intent] or banks[intent]), intent)
-        else:
+        elif roll < 0.70:
             # Pattern B: 1-3 actions -> filler (O) + orphan unit (O) -> 1-3 actions
             n_before = rng.randint(1, 3)
             for _ in range(n_before):
@@ -805,6 +1018,23 @@ def generate_dataset(output_path: str = "dataset_bio.jsonl", target_total: int =
                 if idx == 0 and rng.random() < 0.50:
                     intent = rng.choice(unit_action_pool)
                     # Bias toward distance/time phrases like "mundur 1 meter", "maju 1 meter"
+                    unit_choices = [p for p in (compact_banks[intent] or banks[intent]) if any(u in p for u in ("meter", "cm", "detik", "derajat"))]
+                    phrase = rng.choice(unit_choices or compact_banks[intent] or banks[intent])
+                else:
+                    intent = rng.choice(nav_chain_intents)
+                    phrase = rng.choice(compact_banks[intent] or banks[intent])
+                append_segment(raw, model, tags, phrase, intent)
+        else:
+            # Pattern C: 1-3 actions -> negated duration phrase (O) -> 1-3 actions
+            n_before = rng.randint(1, 3)
+            for _ in range(n_before):
+                intent = rng.choice(nav_chain_intents)
+                append_segment(raw, model, tags, rng.choice(compact_banks[intent] or banks[intent]), intent)
+            append_segment(raw, model, tags, rng.choice(negated_duration_phrases_o), "O")
+            n_after = rng.randint(1, 3)
+            for idx in range(n_after):
+                if idx == 0 and rng.random() < 0.60:
+                    intent = rng.choice(unit_action_pool)
                     unit_choices = [p for p in (compact_banks[intent] or banks[intent]) if any(u in p for u in ("meter", "cm", "detik", "derajat"))]
                     phrase = rng.choice(unit_choices or compact_banks[intent] or banks[intent])
                 else:
@@ -860,19 +1090,73 @@ def generate_dataset(output_path: str = "dataset_bio.jsonl", target_total: int =
         r, m, t = make_span(phrase, "O")
         try_add(r, m, t, "hard_neg", allow_dup=True)
 
-    # 5b. Mix of hard negatives, open-vocab everyday O sequences, and pure OOV gibberish
+    # 5b. Mix of hard negatives, dynamic anti-hallucination templates, open-vocab O, and pure OOV gibberish
+    unsupported_mode_prefixes_o = (
+        "mode", "aktifkan mode", "pindah ke mode", "ganti mode", "masuk mode", "set mode", "enable", "switch to",
+    )
+    unsupported_mode_nouns_o = (
+        "kayang", "salto", "terbang", "joget", "menari", "nyanyi", "tidur", "makan",
+        "drift", "turbo", "sport", "eco", "balap", "race", "tempur", "perang",
+        "roket", "pesawat", "kapal", "selam", "hantu", "disco", "pesta", "camping",
+        "offroad", "racing", "flight", "party", "sleep", "stealth", "battle",
+    )
+    unsupported_hw_verbs_o = (
+        "nyalakan", "nyalain", "hidupkan", "hidupin", "aktifkan",
+        "matikan", "matiin", "nonaktifkan", "buka", "tutup",
+        "turn on", "turn off", "enable", "disable", "open", "close",
+    )
+    unsupported_hw_nouns_o = (
+        "klakson", "wiper", "radio", "musik", "lagu", "speaker", "sirine", "buzzer",
+        "kamera", "gps", "bluetooth", "hotspot", "wifi", "alarm", "ac", "ac kamar",
+        "tv", "kipas", "kipas angin", "kompor", "kulkas", "mesin cuci", "setrika",
+        "microwave", "printer", "proyektor", "laptop", "komputer", "hp", "bagasi",
+        "kap mesin", "pintu", "pintu mobil", "jendela", "kaca", "sunroof", "jok",
+        "horn", "music", "camera", "air conditioner", "fan", "television", "trunk", "hood", "door", "window",
+    )
+    unsupported_actions_o = (
+        "kayang", "salto", "terbang", "lompat", "loncat", "koprol", "guling",
+        "push up", "sit up", "pull up", "handstand", "berenang", "menari", "joget",
+        "nyanyi", "drift", "ngepot", "wheelie", "standing", "tembak", "klakson",
+        "bunyikan klakson", "backflip", "fly", "jump", "dance", "sing", "swim", "shoot", "honk",
+    )
+    dim_confuser_words_o = (
+        "dimana", "di mana", "dimsum", "dimas", "dimakan", "diminum",
+        "diminta", "dimulai", "dimensi", "dimiliki", "dimarahin", "dimasukin", "dimasak",
+    )
+    pergi_subjects_o = ("dimas", "dia", "aku", "kamu", "mereka", "ibu", "ayah", "teman")
+
     attempts = 0
     while category_counts["hard_neg"] < n_hard_neg and attempts < n_hard_neg * 5:
         attempts += 1
         raw, model, tags = [], [], []
         roll = rng.random()
-        if roll < 0.45:
+        if roll < 0.30:
             base = rng.choice(HARD_NEGATIVES)
             if rng.random() < 0.30:
                 base = f"{base} {rng.choice(CONNECTORS_O)} {rng.choice(HARD_NEGATIVES)}"
             append_segment(raw, model, tags, rng.choice(PREFIXES_O), "O")
             append_segment(raw, model, tags, base, "O")
-            append_segment(raw, model, tags, rng.choice(SUFFIXES_O), "O")
+            append_segment(raw, model, tags, rng.choice(SHORT_PARTICLES_O if rng.random() < 0.40 else SUFFIXES_O), "O")
+        elif roll < 0.55:
+            # Dynamic Anti-Hallucination Templates (MUST remain O!)
+            sub_roll = rng.random()
+            if sub_roll < 0.28:
+                append_segment(raw, model, tags, f"{rng.choice(unsupported_mode_prefixes_o)} {rng.choice(unsupported_mode_nouns_o)}", "O")
+            elif sub_roll < 0.62:
+                phrase = f"{rng.choice(unsupported_hw_verbs_o)} {rng.choice(unsupported_hw_nouns_o)}"
+                if rng.random() < 0.35:
+                    append_segment(raw, model, tags, rng.choice(("tolong", "coba", "please")), "O")
+                append_segment(raw, model, tags, phrase, "O")
+            elif sub_roll < 0.84:
+                append_segment(raw, model, tags, rng.choice(PREFIXES_O), "O")
+                append_segment(raw, model, tags, rng.choice(unsupported_actions_o), "O")
+                append_segment(raw, model, tags, rng.choice(SHORT_PARTICLES_O if rng.random() < 0.50 else SUFFIXES_O), "O")
+            else:
+                if rng.random() < 0.50:
+                    phrase = f"{rng.choice(dim_confuser_words_o)} {rng.choice(OPEN_VOCAB_O_WORDS)}"
+                else:
+                    phrase = f"{rng.choice(pergi_subjects_o)} pergi {rng.choice(('', rng.choice(OPEN_VOCAB_O_WORDS)))}".strip()
+                append_segment(raw, model, tags, phrase, "O")
         elif roll < 0.80:
             # Open-vocabulary non-command everyday sentence (1-7 tokens)
             length = rng.randint(1, 7)
@@ -882,7 +1166,13 @@ def generate_dataset(output_path: str = "dataset_bio.jsonl", target_total: int =
             # Pure unseen gibberish / pseudo-words (anti-hallucination guard!)
             length = rng.randint(1, 4)
             words = [_random_pseudo_word(rng) for _ in range(length)]
-            append_segment(raw, model, tags, " ".join(words), "O")
+            if rng.random() < 0.35:
+                append_segment(raw, model, tags, rng.choice(("tolong", "coba", "mode", "please")), "O")
+                append_segment(raw, model, tags, " ".join(words), "O")
+                if rng.random() < 0.50:
+                    append_segment(raw, model, tags, rng.choice(SHORT_PARTICLES_O), "O")
+            else:
+                append_segment(raw, model, tags, " ".join(words), "O")
 
         raw, model, tags = maybe_augment_typo(raw, model, tags, rng, prob=0.12)
         try_add(raw, model, tags, "hard_neg", allow_dup=True)
