@@ -17,6 +17,8 @@ OOV_ID = 1
 NUM_ID = 2
 
 INTENTS: list[str] = [
+    "AUTODIM_OFF",
+    "AUTODIM_ON",
     "BACKWARD",
     "FORWARD",
     "LEFT",
@@ -25,6 +27,8 @@ INTENTS: list[str] = [
     "MODE_AVOID",
     "MODE_FOLLOW",
     "MODE_MANUAL",
+    "MODE_PATROL",
+    "MODE_SPIN",
     "RIGHT",
     "SPEED_SET",
     "STOP",
@@ -94,6 +98,7 @@ _WHITESPACE_RE = re.compile(r"\s+")
 _U_TURN_HYPHEN_RE = re.compile(r"\bu-turn\b")
 
 ORPHAN_PAUSE_CONFIDENCE = 0.75
+WINDOW_OVERLAP = 24
 
 UNIT_AND_FILLER_TOKENS: frozenset[str] = frozenset({
     # Distance
@@ -277,7 +282,10 @@ def decode_bio_spans(
         nonlocal cur_intent, cur_start, cur_end, cur_tokens, cur_probs
         if cur_intent is not None and cur_start is not None and cur_tokens:
             mean_conf = sum(cur_probs) / len(cur_probs)
-            if mean_conf >= span_threshold and any(not is_parameter_only_token(tok) for tok in cur_tokens):
+            if mean_conf >= span_threshold and any(
+                not is_parameter_only_token(tok) and tok not in NEGATION_GUARD_TOKENS
+                for tok in cur_tokens
+            ):
                 emitted.append((cur_start, cur_end, " ".join(cur_tokens), cur_intent, mean_conf))
                 for k in range(cur_start, cur_end):
                     consumed[k] = True
@@ -389,6 +397,38 @@ def decode_bio_spans(
         emitted.sort(key=lambda item: item[0])
 
     return [(text, intent, conf) for _, _, text, intent, conf in emitted]
+
+
+def stitch_windowed_probs(
+    total_tokens: int,
+    run_window,
+    max_seq_len: int = MAX_SEQ_LEN,
+    overlap: int = WINDOW_OVERLAP,
+) -> list:
+    """Stitch overlapping sliding-window token probability rows into one full-length sequence."""
+    if total_tokens <= 0:
+        return []
+    if total_tokens <= max_seq_len:
+        return list(run_window(0, total_tokens)[:total_tokens])
+
+    eff_overlap = (min(overlap, max_seq_len // 2) // 2) * 2
+    half = eff_overlap // 2
+    stride = max(1, max_seq_len - eff_overlap)
+
+    stitched: list = [None] * total_tokens
+    win_start = 0
+    while win_start < total_tokens:
+        win_end = min(win_start + max_seq_len, total_tokens)
+        win_probs = run_window(win_start, win_end)
+        keep_start = 0 if win_start == 0 else win_start + half
+        keep_end = total_tokens if win_end == total_tokens else win_end - half
+        for g in range(keep_start, keep_end):
+            stitched[g] = win_probs[g - win_start]
+        if win_end == total_tokens:
+            break
+        win_start += stride
+
+    return stitched
 
 
 def _parse_word_number_at(tokens: list[str], start: int) -> float | None:
@@ -544,12 +584,20 @@ def extract_parameters(intent: str, clause: str) -> dict:
         return {"cmd": "light", "state": 1}
     if intent == "LIGHT_OFF":
         return {"cmd": "light", "state": 0}
+    if intent == "AUTODIM_ON":
+        return {"cmd": "autodim", "state": 1}
+    if intent == "AUTODIM_OFF":
+        return {"cmd": "autodim", "state": 0}
     if intent == "MODE_MANUAL":
         return {"cmd": "mode", "val": 0}
     if intent == "MODE_AVOID":
         return {"cmd": "mode", "val": 1}
     if intent == "MODE_FOLLOW":
         return {"cmd": "mode", "val": 2}
+    if intent == "MODE_SPIN":
+        return {"cmd": "mode", "val": 3}
+    if intent == "MODE_PATROL":
+        return {"cmd": "mode", "val": 4}
 
     if intent == "SPEED_SET":
         if val is not None:
